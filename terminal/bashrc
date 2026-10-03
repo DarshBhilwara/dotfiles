@@ -36,4 +36,3 @@ fastfetch
 eval "$(starship init bash)"
 
 
-export _JAVA_OPTIONS="-Djdk.xml.totalEntitySizeLimit=0"

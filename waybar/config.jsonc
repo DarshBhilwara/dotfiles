@@ -29,19 +29,19 @@
     },
 
     "custom/hyprsunset": {
-        "format": " 󰈈  |",
+        "format": " 󰈈  |",
         "on-click": "pkill hyprsunset || hyprsunset -t 4600"
     },
     "custom/wifi": {
-        "format": " 󰖩  |",
+        "format": " 󰖩  |",
         "on-click": "nm-connection-editor"
     },
     "custom/bluetooth": {
-        "format": " 󰂯 |",
+        "format": " 󰂯 |",
         "on-click": "blueman-manager"
     },
     "custom/wlogout": {
-        "format": " 󰐥 ",
+        "format": " 󰐥 ",
         "on-click": "wlogout -b 2"
     },
     "hyprland/workspaces": {
@@ -66,7 +66,7 @@
         "on-click": "rofi -show drun"
     },
     "clock": {
-        "format": "{:%I:%M %p, %a,%d-%m-%Y}"
+        "format": "{:%I:%M %p, %a, %d-%m-%Y}"
     },
     "backlight": {
         "device": "intel_backlight",

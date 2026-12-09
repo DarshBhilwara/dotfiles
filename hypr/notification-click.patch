@@ -1,0 +1,186 @@
+--- a/dunst/dunstrc
++++ b/dunst/dunstrc
+@@ -290,7 +290,7 @@
+     # * context_all: Open context menu for all notifications.
+     # These values can be strung together for each mouse event, and
+     # will be executed in sequence.
+-    mouse_left_click = do_action
++    mouse_left_click = do_action, remove_current
+     mouse_middle_click = close_current
+     mouse_right_click = close_all
+ 
+--- a/waybar/dunst-waybar.conf
++++ b/waybar/dunst-waybar.conf
+@@ -17,10 +17,9 @@
+     font = Sans 9
+     word_wrap = true
+     ellipsize = end
+-    # A right-to-left mark puts × at the right edge of the header. The title is isolated to keep its own direction.
+-    format = "‏<span size='small' foreground='#c0a0dd'>×</span>  ⁨<b>%s</b>⁩\n%b"
+-    mouse_left_click = close_current
+-    mouse_middle_click = do_action
++    format = "<b>%s</b>\n%b"
++    mouse_left_click = do_action, remove_current
++    mouse_middle_click = close_current
+     stack_duplicates = true
+     hide_duplicate_count = false
+     layer = top
+--- a/waybar/scripts/extras.py
++++ b/waybar/scripts/extras.py
+@@ -6,7 +6,9 @@
+ import os
+ from pathlib import Path
+ import re
++import subprocess
+ import sys
++from threading import Thread
+ 
+ import gi
+ 
+@@ -66,6 +68,28 @@
+     return unescape(re.sub(r"</?(?:b|i|u|a|img)\b[^>]*>", "", value, flags=re.I)).strip()
+ 
+ 
++def notification_window(entry, clients):
++    appname = notification_text(entry.get("appname", "")).casefold()
++    origin = notification_text(entry.get("body", "")).partition("\n")[0].strip().casefold()
++    whatsapp = appname == "whatsapp" or origin == "web.whatsapp.com"
++    brave_classes = {"brave", "brave-browser", "brave-browser-beta", "brave-browser-nightly"}
++    if whatsapp or appname in brave_classes | {"brave browser"}:
++        classes = brave_classes
++    else:
++        classes = {appname.removesuffix(".desktop")} - {""}
++    matches = [
++        client for client in clients
++        if classes.intersection(
++            client.get(key, "").casefold() for key in ("class", "initialClass")
++        )
++    ]
++    if whatsapp:
++        matches = [client for client in matches if re.search(r"\bwhatsapp\b", client.get("title", ""), re.I)]
++    if len(matches) == 1:
++        return matches[0]
++    return None
++
++
+ class Notifications(Gtk.Box):
+     def __init__(self):
+         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+@@ -84,6 +108,7 @@
+         self.proxy = None
+         self.entries = None
+         self.request = None
++        self.follow_in_flight = False
+         self.cancel = Gio.Cancellable()
+         self.connect("destroy", lambda *_: self.cancel.cancel())
+ 
+@@ -184,7 +209,22 @@
+             title.get_style_context().add_class("notification-title")
+             if body := notification_text(entry["body"]):
+                 self.add_text(labels, body)
+-            row.pack_start(labels, True, True, 0)
++            open_button = Gtk.Button()
++            open_button.set_halign(Gtk.Align.FILL)
++            open_button.set_hexpand(True)
++            open_button.set_relief(Gtk.ReliefStyle.NONE)
++            open_button.get_accessible().set_name(f"Focus {title.get_text()}")
++            open_button.get_accessible().set_name(
++                f"Open notification from {application or 'unknown app'}: "
++                f"{notification_text(entry['summary'])}"
++            )
++            for label in labels.get_children():
++                if isinstance(label, Gtk.Label):
++                    label.set_selectable(False)
++            open_button.add(labels)
++            open_button.set_tooltip_text("Focus this notification's window")
++            open_button.connect("clicked", self.focus_notification, entry)
++            row.pack_start(open_button, True, True, 0)
+             remove = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.BUTTON)
+             remove.set_valign(Gtk.Align.START)
+             remove.set_relief(Gtk.ReliefStyle.NONE)
+@@ -210,6 +250,85 @@
+     def remove(self, _button, entry_id):
+         self.modify("NotificationRemoveFromHistory", GLib.Variant("(u)", (entry_id,)))
+ 
++    def focus_notification(self, button, entry):
++        if self.follow_in_flight:
++            return
++        self.follow_in_flight = True
++        button.set_sensitive(False)
++        applet = self.get_toplevel()
++        applet.dialog_open = True
++        self.message.set_text("Finding the notification's window…")
++        self.message.show()
++        owner = self.proxy.get_name_owner()
++
++        def follow():
++            try:
++                result = subprocess.run(
++                    ["hyprctl", "-j", "clients"], capture_output=True, text=True,
++                    timeout=2, check=True,
++                )
++                clients = json.loads(result.stdout)
++                client = notification_window(entry, clients)
++                if client is None:
++                    raise ValueError("Could not identify one matching window.")
++                address = client.get("address", "")
++                if not re.fullmatch(r"0x[0-9a-fA-F]+", address):
++                    raise ValueError("The matching window has no valid address.")
++                subprocess.run(
++                    ["hyprctl", "dispatch", f"hl.dsp.focus({{ window = 'address:{address}' }})"],
++                    capture_output=True, text=True, timeout=2, check=True,
++                )
++                result = subprocess.run(
++                    ["hyprctl", "-j", "activewindow"], capture_output=True, text=True,
++                    timeout=2, check=True,
++                )
++                active = json.loads(result.stdout)
++                if active.get("address", "").lower() != address.lower():
++                    raise ValueError("The matching window did not receive focus.")
++                if not self.cancel.is_cancelled():
++                    GLib.idle_add(self.remove_followed_notification, entry, owner, button)
++            except (OSError, subprocess.SubprocessError, ValueError) as error:
++                if not self.cancel.is_cancelled():
++                    GLib.idle_add(self.follow_failed, button, str(error))
++
++        Thread(target=follow, daemon=True).start()
++
++    def remove_followed_notification(self, entry, owner, button):
++        if self.cancel.is_cancelled():
++            return GLib.SOURCE_REMOVE
++        if self.proxy.get_name_owner() != owner:
++            self.follow_failed(button, "Dunst restarted before the notification could be removed.")
++            return GLib.SOURCE_REMOVE
++        self.proxy.call(
++            "NotificationRemoveFromHistory",
++            GLib.Variant("(u)", (entry["id"],)),
++            Gio.DBusCallFlags.NONE,
++            4000,
++            self.cancel,
++            lambda proxy, result: self.follow_finished(proxy, result, button),
++        )
++        return GLib.SOURCE_REMOVE
++
++    def follow_finished(self, proxy, result, button):
++        if self.cancel.is_cancelled():
++            return
++        try:
++            proxy.call_finish(result)
++        except GLib.Error:
++            self.follow_failed(button, "Could not remove the notification from history.")
++            return
++        self.get_toplevel().destroy()
++
++    def follow_failed(self, button, message):
++        if self.cancel.is_cancelled():
++            return GLib.SOURCE_REMOVE
++        self.follow_in_flight = False
++        self.get_toplevel().dialog_open = False
++        button.set_sensitive(True)
++        self.message.set_text(message)
++        self.message.show()
++        return GLib.SOURCE_REMOVE
++
+     def toggle_pause(self, _button):
+         paused = not read_property(self.proxy, "paused", False)
+         self.modify(f"{PROPERTIES}.Set", GLib.Variant(

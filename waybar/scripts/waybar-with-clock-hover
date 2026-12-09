@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/waybar-clock-hover"
+module_dir="$cache_root/gtk-3.0/modules"
+clock_source="$script_dir/clock_hover.c"
+clock_module="$module_dir/libclock-hover.so"
+workspace_source="$script_dir/workspace_icons.c"
+workspace_icon_helper="$script_dir/brave_profile_icon.py"
+workspace_module="$module_dir/libworkspace-icons.so"
+mkdir -p "$module_dir"
+
+if [ ! -f "$clock_module" ] || [ "$clock_source" -nt "$clock_module" ]; then
+    temporary_file="$module_dir/.libclock-hover.so.$$"
+    trap 'rm -f "$temporary_file"' EXIT
+    # pkg-config supplies separate compiler and linker arguments.
+    # shellcheck disable=SC2046
+    if ! cc -shared -fPIC -O2 -Wall -Wextra -Werror=implicit-function-declaration \
+        -o "$temporary_file" "$clock_source" $(pkg-config --cflags --libs gtk+-3.0); then
+        rm -f "$temporary_file"
+        exec waybar "$@"
+    fi
+    mv -f "$temporary_file" "$clock_module"
+    trap - EXIT
+fi
+
+if [ ! -f "$workspace_module" ] || [ "$workspace_source" -nt "$workspace_module" ]; then
+    temporary_file="$module_dir/.libworkspace-icons.so.$$"
+    trap 'rm -f "$temporary_file"' EXIT
+    # pkg-config supplies separate compiler and linker arguments.
+    # shellcheck disable=SC2046
+    if cc -shared -fPIC -O2 -Wall -Wextra -Werror=implicit-function-declaration \
+        -o "$temporary_file" "$workspace_source" \
+        $(pkg-config --cflags --libs gtk+-3.0 gio-unix-2.0 json-glib-1.0); then
+        mv -f "$temporary_file" "$workspace_module"
+    else
+        rm -f "$temporary_file"
+        workspace_module=""
+    fi
+    trap - EXIT
+fi
+
+if [ -n "${GTK_MODULES:-}" ]; then
+    export GTK_MODULES="$clock_module${workspace_module:+:$workspace_module}:$GTK_MODULES"
+else
+    export GTK_MODULES="$clock_module${workspace_module:+:$workspace_module}"
+fi
+export WAYBAR_CLOCK_HOVER_APPLET="${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py"
+export WAYBAR_BRAVE_PROFILE_ICON_HELPER="$workspace_icon_helper"
+exec waybar "$@"

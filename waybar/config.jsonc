@@ -14,35 +14,64 @@
         "clock"
     ],
     "modules-right": [
+        "custom/media",
+        "custom/notifications",
         "battery",
         "backlight",
         "wireplumber",
         "custom/hyprsunset",
         "custom/bluetooth",
         "custom/wifi",
-        "custom/wlogout"
+        "custom/power"
     ],
 
+    "custom/media": {
+        "exec": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/media_status.py\"",
+        "return-type": "json",
+        "format": "{}",
+        "escape": true,
+        "hide-empty-text": true,
+        "interval": 1,
+        "exec-on-event": false,
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" media",
+        "on-click-middle": "playerctl --player playerctld,%any previous",
+        "on-click-right": "playerctl --player playerctld,%any next"
+    },
+
+    "custom/notifications": {
+        "exec": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/extras.py\"",
+        "return-type": "json",
+        "format": "{}",
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" notifications",
+        "exec-on-event": false,
+        "restart-interval": 5
+    },
+
     "wireplumber": {
-        "format": "{volume}% 󰕾 |",
-        "on-click": "helvum"
+        "format": "{volume}% <span font_desc=\"Symbols Nerd Font 14px\" weight=\"normal\">󰕾</span>",
+        "reverse-scrolling": true,
+        "reverse-mouse-scrolling": false,
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" volume"
     },
 
     "custom/hyprsunset": {
-        "format": " 󰈈  |",
+        "format": "<span font_desc=\"Symbols Nerd Font 12px\" weight=\"normal\">󰛐</span>",
         "on-click": "pkill hyprsunset || hyprsunset -t 4600"
     },
     "custom/wifi": {
-        "format": " 󰖩  |",
-        "on-click": "nm-connection-editor"
+        "format": "<span font_desc=\"Symbols Nerd Font 12px\" weight=\"normal\">󰖩</span>",
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" wifi"
     },
     "custom/bluetooth": {
-        "format": " 󰂯 |",
-        "on-click": "blueman-manager"
+        "exec": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/bluetooth_output.py\"",
+        "format": "{}",
+        "exec-on-event": false,
+        "restart-interval": 5,
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" bluetooth"
     },
-    "custom/wlogout": {
-        "format": " 󰐥 ",
-        "on-click": "wlogout -b 2"
+    "custom/power": {
+        "format": "<span font_desc=\"Symbols Nerd Font 14px\" weight=\"normal\">󰤆</span>",
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" power"
     },
     "hyprland/workspaces": {
         "disable-scroll": false,
@@ -66,11 +95,14 @@
         "on-click": "rofi -show drun"
     },
     "clock": {
-        "format": "{:%I:%M %p, %a, %d-%m-%Y}"
+        "format": "{:%I:%M %p, %a, %d-%m-%Y}",
+        "tooltip": false,
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" calendar"
     },
     "backlight": {
-        "device": "intel_backlight",
-        "format": "{percent}% {icon}  | ",
+        "format": "{percent}% <span font_desc=\"Symbols Nerd Font 13px\" weight=\"normal\">{icon}</span>",
+        "reverse-scrolling": true,
+        "reverse-mouse-scrolling": false,
         "format-icons": [
             "󰪞",
             "󰪟",
@@ -81,12 +113,13 @@
             "󰪤",
             "󰪥"
         ],
-        "on-scroll-up": "brightnessctl set 1%+",
-        "on-scroll-down": "brightnessctl set 1%-"
+        "on-click": "/usr/bin/python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/applets.py\" brightness",
+        "on-scroll-up": "brightnessctl -c backlight set 1%+",
+        "on-scroll-down": "brightnessctl -c backlight set 1%-"
     },
     "battery": {
-        "format": "{capacity}% 󱊣 | ",
-        "format-charging": "{capacity}% 󱊦 | ",
-        "format-plugged": "{capacity}% 󱊥 | "
+        "format": "{capacity}% <span font_desc=\"Symbols Nerd Font 13px\" weight=\"normal\">󱊣</span>",
+        "format-charging": "{capacity}% <span font_desc=\"Symbols Nerd Font 13px\" weight=\"normal\">󱊦</span>",
+        "format-plugged": "{capacity}% <span font_desc=\"Symbols Nerd Font 13px\" weight=\"normal\">󱊥</span>"
     }
 }

@@ -1,0 +1,8 @@
+{
+  "mode": "dark",
+  "extends": "defaultDark",
+  "colors": {
+    "primary": "#1DB954"
+  },
+  "stylesheets": ["spotifeishin.css"]
+}
